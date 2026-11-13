@@ -307,3 +307,112 @@ EOF
   [ -f "$DIR/shown.patch" ]
   [ ! -f "$DIR/.shown-patch-error" ]
 }
+
+# --- herdr desktop app backend (HC_TERMINAL_ID, herdr-app, hc) ---
+
+# Stubs a desktop window with this session's terminal tHHR1 in pane pA (focused) and,
+# once split, a viewer terminal tHHR9 in pane pB. herdr-app logs as "app ...", hc as
+# "hc ...". The IDs are ones a real window never issues, so even a test that somehow
+# reaches the real herdr-app cannot match - and split - a real pane.
+app_stubs() {
+  export HC_TERMINAL_ID=tHHR1
+  cat > "$STUB/herdr-app" <<'EOS'
+#!/bin/sh
+echo "app $@" >> "$HERDR_STUB_LOG"
+case "$1 $2" in
+  "ls ")
+    if grep -q 'pane.split' "$HERDR_STUB_LOG" || [ -n "$HHR_TEST_VIEWER_LIVE" ]; then
+      echo '{"spaces":[{"tabs":[{"terminals":[{"terminal":"tHHR1","pane":"pA"},{"terminal":"tHHR9","pane":"pB"}]}]}]}'
+    else
+      echo '{"spaces":[{"tabs":[{"terminals":[{"terminal":"tHHR1","pane":"pA"}]}]}]}'
+    fi ;;
+  "status ") echo '{"focused_pane":"pA"}' ;;
+  "do pane.split") echo '{"pane":"pB","terminal":"tHHR9"}' ;;
+  *) echo '{"ok":true}' ;;
+esac
+EOS
+  cat > "$STUB/hc" <<'EOS'
+#!/bin/sh
+echo "hc $@" >> "$HERDR_STUB_LOG"
+case "$1" in
+  get) echo '{"cols":200,"rows":50}' ;;
+  *) echo '{}' ;;
+esac
+EOS
+  chmod +x "$STUB/herdr-app" "$STUB/hc"
+}
+
+@test "app: ensure splits this session's own pane, runs the viewer, and gives focus back" {
+  app_stubs
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+  src "hhr_pane_ensure '$DIR'"
+  [ "$(cat "$DIR/pane")" = "pB" ]
+  grep -q 'app do pane.split --direction right --pane pA' "$HERDR_STUB_LOG"
+  grep -q 'app do pane.focus --pane pA' "$HERDR_STUB_LOG"
+  grep -F "hc send tHHR9 hunk patch $DIR/combined.patch" "$HERDR_STUB_LOG"
+}
+
+@test "app: ensure opens no pane when this session's terminal is not in the window" {
+  app_stubs
+  export HC_TERMINAL_ID=t-hidden
+  src "hhr_pane_ensure '$DIR'"
+  [ ! -f "$DIR/pane" ]
+  run grep -q 'pane.split' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}
+
+@test "app: ensure does nothing when herdr-app is not installed" {
+  app_stubs
+  rm -f "$STUB/herdr-app"
+  # Strip EVERY directory that resolves a herdr-app, not just the stubs: a dev machine
+  # with the desktop app has a real one in ~/.local/bin, and that one would split a
+  # real pane.
+  while apath=$(command -v herdr-app 2>/dev/null); do
+    adir=$(dirname "$apath")
+    PATH=$(printf '%s' "$PATH" | awk -v d="$adir" 'BEGIN{RS=":"} $0!=d{printf "%s:", $0}' | sed 's/:$//')
+    export PATH
+  done
+  src "hhr_pane_ensure '$DIR'"
+  [ ! -f "$DIR/pane" ]
+}
+
+@test "app: a stored pane with a live viewer is reused without splitting" {
+  app_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'pB' > "$DIR/pane"
+  src "hhr_pane_ensure '$DIR'"
+  run grep -q 'pane.split' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+  run grep -q 'hc send' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}
+
+@test "app: restart presses q in the viewer terminal before running the viewer again" {
+  app_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'pB' > "$DIR/pane"
+  src "hhr_pane_restart '$DIR'"
+  q_line=$(grep -n 'hc keys tHHR9 q' "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  r_line=$(grep -n 'hc send tHHR9'   "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$q_line" ] && [ -n "$r_line" ] && [ "$q_line" -lt "$r_line" ]
+}
+
+@test "app: ensure is silent on stdout" {
+  app_stubs
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+  run src "hhr_pane_ensure '$DIR'"
+  [ -z "$output" ]
+}
+
+@test "app: cleanup.sh presses q, closes the pane, and removes the pane file" {
+  app_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'pB' > "$DIR/pane"
+  run sh -c 'printf "%s" "$1" | sh "$2/scripts/cleanup.sh"' _ "$(session_end_payload s1)" "$HHR_ROOT"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -f "$DIR/pane" ]
+  q_line=$(grep -n 'hc keys tHHR9 q'             "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  c_line=$(grep -n 'app do pane.close --pane pB' "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$q_line" ] && [ -n "$c_line" ] && [ "$q_line" -lt "$c_line" ]
+}

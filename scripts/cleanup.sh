@@ -6,6 +6,7 @@
 set -e
 here="$(dirname "$0")"
 . "$here/common.sh"
+. "$here/pane.sh"
 
 payload=$(cat)
 hhr_have jq || exit 0
@@ -20,13 +21,13 @@ dir="$(hhr_state_root)/$session"
 # across refreshes), but the session itself is ending, so nothing should be left
 # behind.
 [ -f "$dir/pane" ] || { rm -f "$dir/shown.patch"; exit 0; }
-command -v herdr >/dev/null 2>&1 || { rm -f "$dir/pane" "$dir/shown.patch"; exit 0; }
+[ -n "$(hhr_pane_backend)" ] || { rm -f "$dir/pane" "$dir/shown.patch"; exit 0; }
 
 pane=$(cat "$dir/pane" 2>/dev/null) || exit 0
 if [ -n "$pane" ]; then
   # pane close on a live TUI can leave the process running, so quit it first.
-  herdr pane send-keys "$pane" q >/dev/null 2>&1 || true
-  herdr pane close "$pane" >/dev/null 2>&1 || true
+  hhr_pane_keys "$pane" q
+  hhr_pane_close "$pane"
 fi
 rm -f "$dir/pane" "$dir/shown.patch"
 exit 0

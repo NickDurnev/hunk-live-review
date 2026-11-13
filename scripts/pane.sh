@@ -4,9 +4,109 @@ hhr_viewer_cmd() {
   printf 'hunk patch %s/combined.patch --agent-context %s/agent-context.json --agent-notes --watch' "$1" "$1"
 }
 
+# Which herdr hosts this session, so the pane primitives below know which CLI to drive:
+#   tui - the herdr terminal multiplexer (`herdr` server). It sets HERDR_ENV=1 in its panes.
+#   app - the herdr desktop app. Its terminals run in herdr-core, which sets
+#         HC_TERMINAL_ID; the window is driven with `herdr-app`, the terminals with `hc`.
+# Empty when neither is present, which every caller treats as "no pane, silently".
+# The TUI wins when both are set: a herdr TUI running inside a desktop-app terminal owns
+# the pane this session actually sits in.
+hhr_pane_backend() {
+  if [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
+    echo tui
+  elif [ -n "${HC_TERMINAL_ID:-}" ] && command -v herdr-app >/dev/null 2>&1 \
+       && command -v hc >/dev/null 2>&1; then
+    echo app
+  fi
+}
+
+# Desktop app: pane IDs (what $dir/pane stores) and terminal IDs (what `hc` talks to)
+# are different things, so map between them through `herdr-app ls`.
+hhr_app_terminal_of() {
+  herdr-app ls 2>/dev/null \
+    | jq -r --arg p "$1" '[.. | objects | select(.pane? == $p) | .terminal][0] // empty' 2>/dev/null
+}
+
+hhr_app_pane_of() {
+  herdr-app ls 2>/dev/null \
+    | jq -r --arg t "$1" '[.. | objects | select(.terminal? == $t) | .pane][0] // empty' 2>/dev/null
+}
+
 hhr_pane_alive() {
   [ -n "$1" ] || return 1
-  herdr pane list 2>/dev/null | jq -e --arg p "$1" '[.result.panes[].pane_id] | index($p)' >/dev/null 2>&1
+  case "$(hhr_pane_backend)" in
+    tui) herdr pane list 2>/dev/null | jq -e --arg p "$1" '[.result.panes[].pane_id] | index($p)' >/dev/null 2>&1 ;;
+    app) [ -n "$(hhr_app_terminal_of "$1")" ] ;;
+    *)   return 1 ;;
+  esac
+}
+
+# Prints "<width> <height>" of this session's pane, in character cells.
+hhr_pane_size() {
+  case "$(hhr_pane_backend)" in
+    tui) herdr pane layout --current 2>/dev/null \
+           | jq -r '"\(.result.layout.area.width // 120) \(.result.layout.area.height // 40)"' 2>/dev/null ;;
+    app) hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '"\(.cols // 120) \(.rows // 40)"' 2>/dev/null ;;
+  esac
+}
+
+# Splits this session's pane in direction $1 without moving focus; prints the new pane ID.
+hhr_pane_split() {
+  case "$(hhr_pane_backend)" in
+    tui)
+      herdr pane split --current --direction "$1" --cwd "$PWD" --no-focus 2>/dev/null \
+        | jq -r '.result.pane.pane_id // empty'
+      ;;
+    app)
+      # Split this session's own pane, not whichever pane has focus: the person may be
+      # looking at another space. The new terminal starts in the split pane's working
+      # directory (the project, where Claude runs), never in the state dir.
+      own=$(hhr_app_pane_of "$HC_TERMINAL_ID")
+      [ -n "$own" ] || return 0
+      focused=$(herdr-app status 2>/dev/null | jq -r '.focused_pane // empty' 2>/dev/null)
+      new=$(herdr-app do pane.split --direction "$1" --pane "$own" 2>/dev/null \
+            | jq -r '.pane // empty' 2>/dev/null)
+      [ -n "$new" ] || return 0
+      # pane.split has no --no-focus: it focuses the new pane. Give focus back so the
+      # person keeps typing where they were.
+      if [ -n "$focused" ] && [ "$focused" != "$new" ]; then
+        herdr-app do pane.focus --pane "$focused" >/dev/null 2>&1 || true
+      fi
+      printf '%s\n' "$new"
+      ;;
+  esac
+}
+
+# Types command $2 into pane $1 and presses Enter.
+hhr_pane_run() {
+  case "$(hhr_pane_backend)" in
+    tui) herdr pane run "$1" "$2" >/dev/null 2>&1 || true ;;
+    app)
+      t=$(hhr_app_terminal_of "$1")
+      [ -n "$t" ] && { hc send "$t" "$2" >/dev/null 2>&1 || true; }
+      ;;
+  esac
+  return 0
+}
+
+# Presses key $2 in pane $1.
+hhr_pane_keys() {
+  case "$(hhr_pane_backend)" in
+    tui) herdr pane send-keys "$1" "$2" >/dev/null 2>&1 || true ;;
+    app)
+      t=$(hhr_app_terminal_of "$1")
+      [ -n "$t" ] && { hc keys "$t" "$2" >/dev/null 2>&1 || true; }
+      ;;
+  esac
+  return 0
+}
+
+hhr_pane_close() {
+  case "$(hhr_pane_backend)" in
+    tui) herdr pane close "$1" >/dev/null 2>&1 || true ;;
+    app) herdr-app do pane.close --pane "$1" >/dev/null 2>&1 || true ;;
+  esac
+  return 0
 }
 
 hhr_patch_mtime() {
@@ -41,9 +141,8 @@ hhr_mark_shown() {
 
 hhr_pane_ensure() {
   dir="$1"
-  [ "${HERDR_ENV:-}" = 1 ] || return 0
-  command -v herdr >/dev/null 2>&1 || return 0
-  command -v hunk  >/dev/null 2>&1 || return 0
+  [ -n "$(hhr_pane_backend)" ] || return 0
+  command -v hunk >/dev/null 2>&1 || return 0
   [ -s "$dir/combined.patch" ] || return 0
 
   if [ -f "$dir/pane" ] && hhr_pane_alive "$(cat "$dir/pane")"; then
@@ -85,8 +184,8 @@ hhr_pane_ensure() {
   fi
 
   # Split the long side so neither pane becomes unusably narrow.
-  w=$(herdr pane layout --current 2>/dev/null | jq -r '.result.layout.area.width // 120')
-  h=$(herdr pane layout --current 2>/dev/null | jq -r '.result.layout.area.height // 40')
+  size=$(hhr_pane_size)
+  w=${size% *} h=${size#* }
   if [ "$w" -gt $((h * 3)) ] 2>/dev/null; then direction=right; else direction=down; fi
 
   # Split with the PROJECT directory, never the per-session state dir: state dirs are
@@ -94,11 +193,10 @@ hhr_pane_ensure() {
   # becomes a permanently broken shell ("the current working directory was deleted").
   # hhr_viewer_cmd only ever emits absolute paths, so the pane's cwd doesn't matter
   # to the command it runs.
-  pane=$(herdr pane split --current --direction "$direction" --cwd "$PWD" --no-focus 2>/dev/null \
-         | jq -r '.result.pane.pane_id // empty')
+  pane=$(hhr_pane_split "$direction")
   [ -n "$pane" ] || return 0
   printf '%s' "$pane" > "$dir/pane"
-  herdr pane run "$pane" "$(hhr_viewer_cmd "$dir")" >/dev/null 2>&1 || true
+  hhr_pane_run "$pane" "$(hhr_viewer_cmd "$dir")"
   hhr_mark_shown "$dir" || true
   return 0
 }
@@ -119,9 +217,9 @@ hhr_pane_restart() {
                    | "\(.selectedFile.path)\t\((.selectedHunk.index // 0) + 1)"' 2>/dev/null) || pos=
   fi
   # pane run types into whatever occupies the pane, so the TUI must be quit first.
-  herdr pane send-keys "$pane" q >/dev/null 2>&1 || true
+  hhr_pane_keys "$pane" q
   sleep 1
-  herdr pane run "$pane" "$(hhr_viewer_cmd "$dir")" >/dev/null 2>&1 || true
+  hhr_pane_run "$pane" "$(hhr_viewer_cmd "$dir")"
   [ -n "$pos" ] || return 0
   tries=0
   while [ "$tries" -lt 20 ]; do

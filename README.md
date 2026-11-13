@@ -100,8 +100,12 @@ of silently doing nothing.
 - **`awk`**, **`stat`**, **`date`**, **`cmp`** — required. Used respectively to anchor
   notes to changed lines, read lock/patch mtimes, parse `hunk`'s session timestamps, and
   detect whether a rebuilt patch actually changed.
-- **`herdr`** — optional. Without it, no pane opens, but the combined patch and sidecar
-  files are still written to the session's state directory on every refresh.
+- **`herdr`** — optional. The pane opens in either herdr host:
+  - the herdr terminal multiplexer (`herdr` CLI; it sets `HERDR_ENV=1` in its panes), or
+  - the herdr desktop app (`herdr-app` and `hc` CLIs; its terminals set `HC_TERMINAL_ID`).
+
+  Without either, no pane opens, but the combined patch and sidecar files are still
+  written to the session's state directory on every refresh.
 - **`hunk`** — optional. Without it, the same applies: no viewer opens, but the patch
   file is still produced and can be opened with any other diff viewer.
 
@@ -199,9 +203,10 @@ always-loaded listing like any other plugin's.
 
 ## Troubleshooting
 
-**No pane appears.** Check that `HERDR_ENV=1` is set, and that both `herdr` and `hunk`
-are on `PATH` — the pane is skipped silently (not an error) when either is missing or
-the environment variable isn't set. The patch and sidecar are still being written either
+**No pane appears.** In the herdr multiplexer, check that `HERDR_ENV=1` is set and that
+`herdr` is on `PATH`. In the herdr desktop app, check that `HC_TERMINAL_ID` is set and
+that `herdr-app` and `hc` are on `PATH`. Either way `hunk` must be on `PATH` too — the
+pane is skipped silently (not an error) when any of these is missing. The patch and sidecar are still being written either
 way; see [Using it outside herdr](#using-it-outside-herdr).
 
 **Notes aren't rendering.** Two separate requirements have to both hold: the viewer

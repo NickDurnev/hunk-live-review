@@ -29,3 +29,18 @@ teardown() { teardown_scratch; }
     *) false ;;
   esac
 }
+
+@test "setup_scratch unsets HC_TERMINAL_ID" {
+  [ -z "${HC_TERMINAL_ID+x}" ]
+}
+
+@test "setup_scratch shadows herdr-app and hc with stubs inside the scratch dir" {
+  for b in herdr-app hc; do
+    run command -v "$b"
+    [ "$status" -eq 0 ]
+    case "$output" in
+      "$SCRATCH"*) : ;;
+      *) false ;;
+    esac
+  done
+}
