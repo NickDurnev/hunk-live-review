@@ -307,7 +307,7 @@ files — not a degraded or partial one. The diff pane itself is unaffected eith
 ```
 sh scripts/bump.sh [patch|minor|major]
 git commit -am "chore: release <version>"
-git tag v<version>
+git tag -a v<version> -m v<version>
 git push --follow-tags
 ```
 

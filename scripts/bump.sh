@@ -24,4 +24,4 @@ jq --arg v "$new" '.version = $v' "$manifest" > "$manifest.tmp" && mv "$manifest
 jq --arg v "$new" '.plugins[0].version = $v' "$market" > "$market.tmp" && mv "$market.tmp" "$market"
 
 printf '%s\n' "$new"
-printf 'next: git commit -am "chore: release %s" && git tag v%s && git push --follow-tags\n' "$new" "$new"
+printf 'next: git commit -am "chore: release %s" && git tag -a v%s -m v%s && git push --follow-tags\n' "$new" "$new" "$new"

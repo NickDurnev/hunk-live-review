@@ -8,7 +8,8 @@ here. Work on `main`.
 
 - The version lives in `.claude-plugin/plugin.json` and changes **only at a release**.
 - To release: `sh scripts/bump.sh [patch|minor|major]`, commit as
-  `chore: release <version>`, then `git tag v<version>` and `git push --follow-tags`.
+  `chore: release <version>`, then `git tag -a v<version> -m v<version>` and `git push --follow-tags`
+  (annotated: `--follow-tags` silently skips a lightweight tag).
 - Ordinary commits never touch the version.
 - The README badge reads the newest git tag from GitHub — never hand-edit it.
 
