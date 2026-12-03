@@ -41,7 +41,12 @@ hhr_build_sidecar "$dir"
 # just ran, or /hunk-live-review:hunk-baseline just ran), so there is nothing to put in a pane; keep
 # this as its own early exit rather than folding it into the `force` condition below,
 # or a later change to one will silently change the other.
-[ -s "$dir/combined.patch" ] || exit 0
+# `hunk --watch` keeps showing the last non-empty patch when the file becomes empty,
+# so a pane left open here would show changes that no longer exist: close it.
+if [ ! -s "$dir/combined.patch" ]; then
+  hhr_pane_dismiss "$dir"
+  exit 0
+fi
 
 # The shown.patch guard. This is the ONLY thing `force` bypasses: it clears
 # shown.patch so hhr_pane_ensure cannot read "pane gone AND content == shown.patch" and

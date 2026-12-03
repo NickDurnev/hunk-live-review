@@ -20,14 +20,6 @@ dir="$(hhr_state_root)/$session"
 # `shown.patch` outlives the pane by design (it's how a closed pane stays closed
 # across refreshes), but the session itself is ending, so nothing should be left
 # behind.
-[ -f "$dir/pane" ] || { rm -f "$dir/shown.patch"; exit 0; }
-[ -n "$(hhr_pane_backend)" ] || { rm -f "$dir/pane" "$dir/shown.patch"; exit 0; }
-
-pane=$(cat "$dir/pane" 2>/dev/null) || exit 0
-if [ -n "$pane" ]; then
-  # pane close on a live TUI can leave the process running, so quit it first.
-  hhr_pane_keys "$pane" q
-  hhr_pane_close "$pane"
-fi
-rm -f "$dir/pane" "$dir/shown.patch"
+rm -f "$dir/shown.patch"
+hhr_pane_dismiss "$dir"
 exit 0

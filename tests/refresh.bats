@@ -319,3 +319,41 @@ EOF
   run grep -q 'send-keys' "$HERDR_STUB_LOG"
   [ "$status" -ne 0 ]
 }
+
+@test "a revert that empties the patch quits and closes the open pane, so it never shows stale changes" {
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ "$(cat "$DIR/pane")" = "w1:p1" ]
+
+  # The session reverts its own edit: the patch becomes empty. hunk --watch keeps the
+  # last non-empty patch on screen, so the pane must close instead of staying open.
+  git -C "$REPO" checkout -q -- tracked.txt
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ ! -s "$DIR/combined.patch" ]
+  [ ! -f "$DIR/pane" ]
+  [ ! -f "$DIR/shown.patch" ]
+  q_line=$(grep -n 'pane send-keys w1:p1 q' "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  c_line=$(grep -n 'pane close w1:p1'       "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$q_line" ] && [ -n "$c_line" ] && [ "$q_line" -lt "$c_line" ]
+}
+
+@test "after a revert closed the pane, the next change opens it again" {
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  git -C "$REPO" checkout -q -- tracked.txt
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ ! -f "$DIR/pane" ]
+
+  printf 'later\n' >> "$REPO/tracked.txt"
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ "$(grep -c 'pane split' "$HERDR_STUB_LOG")" -eq 2 ]
+  [ -f "$DIR/pane" ]
+}
+
+@test "an empty patch with no open pane closes nothing" {
+  git -C "$REPO" checkout -q -- tracked.txt
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  run grep -q 'pane close' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}

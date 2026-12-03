@@ -128,6 +128,20 @@ hhr_pane_close() {
   return 0
 }
 
+# Quits the viewer, closes its pane, and forgets both. `pane close` on a live TUI can
+# leave the process running, so the viewer is quit first.
+hhr_pane_dismiss() {
+  dir="$1"
+  [ -f "$dir/pane" ] || return 0
+  pane=$(cat "$dir/pane" 2>/dev/null) || pane=
+  if [ -n "$pane" ] && [ -n "$(hhr_pane_backend)" ]; then
+    hhr_pane_keys "$pane" q
+    hhr_pane_close "$pane"
+  fi
+  rm -f "$dir/pane" "$dir/shown.patch"
+  return 0
+}
+
 hhr_patch_mtime() {
   stat -f %m "$1/combined.patch" 2>/dev/null || stat -c %Y "$1/combined.patch" 2>/dev/null || echo 0
 }
