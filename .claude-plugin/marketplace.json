@@ -9,7 +9,7 @@
       "name": "hunk-live-review",
       "source": "./",
       "description": "A live hunk diff pane in herdr or Rex that shows every change a Claude Code session made, across every repo, refreshed whenever an agent or subagent finishes.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "homepage": "https://github.com/NickDurnev/hunk-live-review",
       "license": "MIT",
       "keywords": [
