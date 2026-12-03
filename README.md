@@ -1,6 +1,6 @@
-# herdr-hunk-review
+# hunk-live-review
 
-![version](https://img.shields.io/github/v/tag/NickDurnev/herdr-hunk-review?label=herdr-hunk-review&color=blue&sort=semver)
+![version](https://img.shields.io/github/v/tag/NickDurnev/hunk-live-review?label=hunk-live-review&color=blue&sort=semver)
 
 The badge above reads the latest git tag from GitHub. Until this repo is published and
 the first `v0.1.0` tag is pushed, it will render `unknown` — that's expected, not broken.
@@ -14,7 +14,8 @@ Subagent-driven Claude Code work spreads across several repos and worktrees in a
 session — a backend fix here, a frontend fix there, a test change in a third checkout.
 Reviewing that means opening each repo by hand and reconstructing what happened where.
 
-`herdr-hunk-review` keeps a single live diff pane open for the whole session instead.
+`hunk-live-review` keeps a single live diff pane open for the whole session instead,
+in your terminal host: the herdr multiplexer, the herdr desktop app, or Rex.
 It watches every repo the session touches, stitches the changes into one combined patch,
 attaches the closing note from whichever subagent made each change, and refreshes the
 pane automatically — so the diff is always there, already organized, without you asking
@@ -72,7 +73,7 @@ snapshots them first, and compares them afterwards. Only a repo the command real
 changed gets recorded, so read-only commands (`git status`, test runs that write
 nothing) never add anything to the pane. A command that switches branches in a repo
 the session has not touched yet counts as a change too, and that repo's branch diff
-shows up — acknowledge it with `/herdr-hunk-review:hunk-baseline` if it's noise.
+shows up — acknowledge it with `/hunk-live-review:hunk-baseline` if it's noise.
 
 ### Baselining a repo with an unresolved merge
 
@@ -89,7 +90,7 @@ create`).
 To keep the fallback meaningful, this path also snapshots the set of paths already
 dirty or unmerged at that moment and excludes them from the diff explicitly —
 subtracting any path the session itself went on to edit, so that one still appears.
-Both `/herdr-hunk-review:hunk-baseline` and the pane-close acknowledgment recompute this set on every
+Both `/hunk-live-review:hunk-baseline` and the pane-close acknowledgment recompute this set on every
 re-baseline, so acknowledging a still-conflicted repo actually clears the pane instead
 of silently doing nothing.
 
@@ -119,8 +120,8 @@ bash-only or GNU-only constructs.
 In Claude Code, run **both** commands, in this order:
 
 ```
-/plugin marketplace add NickDurnev/herdr-hunk-review
-/plugin install herdr-hunk-review@nickdurnev
+/plugin marketplace add NickDurnev/hunk-live-review
+/plugin install hunk-live-review@nickdurnev
 ```
 
 The first registers this repo as a plugin marketplace; the second installs from it.
@@ -130,9 +131,13 @@ resolves names that are already registered, it does not fetch them.
 To work from a local checkout instead, point the first command at the directory:
 
 ```
-/plugin marketplace add /path/to/herdr-hunk-review
-/plugin install herdr-hunk-review@nickdurnev
+/plugin marketplace add /path/to/hunk-live-review
+/plugin install hunk-live-review@nickdurnev
 ```
+
+**Upgrading from `herdr-hunk-review`.** The plugin was renamed. Run
+`/plugin uninstall herdr-hunk-review@nickdurnev`, then the two commands above. The old
+GitHub URL redirects to the new one.
 
 Nothing else is required: the hooks register themselves, and the pane appears the first
 time the session changes a file in a git repository.
@@ -143,7 +148,7 @@ Closing the pane is not a neutral act — it means "I have reviewed this; don't 
 me again." The plugin only notices the pane is gone on the *next* refresh (closing isn't
 intercepted directly, so this can lag by one refresh cycle), and when it does, provided
 nothing new landed in the meantime, it resets the baseline for every tracked repo — the
-same reset `/herdr-hunk-review:hunk-baseline` does. The acknowledged work then drops out of the diff, and
+same reset `/hunk-live-review:hunk-baseline` does. The acknowledged work then drops out of the diff, and
 the pane stays shut until new work shows up, at which point it reopens on its own.
 
 Nothing is discarded. The changes themselves are untouched in your working tree and in
@@ -157,22 +162,22 @@ including the part that would otherwise have been swallowed. The check is exact:
 patch that is byte-for-byte identical to what was last shown gets acknowledged; anything
 else reopens the pane.
 
-`/herdr-hunk-review:hunk-baseline` does the same acknowledgment explicitly, on demand, without requiring you
+`/hunk-live-review:hunk-baseline` does the same acknowledgment explicitly, on demand, without requiring you
 to close the pane first — useful when you want to mark everything as reviewed but keep
 watching for what comes next.
 
 ## Commands
 
 Claude Code namespaces plugin commands, so each one is invoked as
-`/herdr-hunk-review:<command>` — the bare `/hunk-review` will report
-`Unknown command`. Type `/herdr` and let completion fill in the rest.
+`/hunk-live-review:<command>` — the bare `/hunk-review` will report
+`Unknown command`. Type `/hunk-live` and let completion fill in the rest.
 
 
 | Command | Does |
 |---|---|
-| `/herdr-hunk-review:hunk-review` | Refreshes the pane immediately and opens it if there is anything to show and it isn't already open. If everything so far has already been acknowledged (see [Closing the pane](#closing-the-pane)), it reports that instead of opening an empty pane. |
-| `/herdr-hunk-review:hunk-baseline` | Acknowledges everything the pane currently shows and resets the diff baseline, without closing the pane — the same acknowledgment that happens automatically when you close the pane yourself, done explicitly. |
-| `/herdr-hunk-review:hunk-pause` | Toggles automatic refreshing on and off for the current session. |
+| `/hunk-live-review:hunk-review` | Refreshes the pane immediately and opens it if there is anything to show and it isn't already open. If everything so far has already been acknowledged (see [Closing the pane](#closing-the-pane)), it reports that instead of opening an empty pane. |
+| `/hunk-live-review:hunk-baseline` | Acknowledges everything the pane currently shows and resets the diff baseline, without closing the pane — the same acknowledgment that happens automatically when you close the pane yourself, done explicitly. |
+| `/hunk-live-review:hunk-pause` | Toggles automatic refreshing on and off for the current session. |
 
 Each command resolves the current session from `$CLAUDE_CODE_SESSION_ID` (falling back
 to a directory-listing heuristic only if that is unset), and resolves the plugin's data
@@ -180,9 +185,9 @@ directory the same way the hooks do. If neither can be found — an install layo
 plugin doesn't recognize, for instance — the command reports that error instead of
 silently acting on nothing.
 
-## Using it outside herdr
+## Using it without a pane host
 
-Without `herdr`, no pane opens automatically, but nothing is lost — the same patch and
+Without herdr or Rex, no pane opens automatically, but nothing is lost — the same patch and
 sidecar files the pane would have shown are sitting in the session's state directory.
 Point `hunk` at them yourself:
 
@@ -210,7 +215,7 @@ always-loaded listing like any other plugin's.
 that `herdr-app` and `hc` are on `PATH`. In Rex, check that `REX_BLOCK` is set and that
 `rex` is on `PATH`. In every host, `hunk` must be on `PATH` too — the
 pane is skipped silently (not an error) when any of these is missing. The patch and sidecar are still being written either
-way; see [Using it outside herdr](#using-it-outside-herdr).
+way; see [Using it without a pane host](#using-it-without-a-pane-host).
 
 **Notes aren't rendering.** Two separate requirements have to both hold: the viewer
 must be started with `--agent-notes`, and the sidecar needs at least one *ranged*
@@ -229,9 +234,9 @@ itself is unaffected either way.
 patch's write time against the live session's last-updated timestamp reported by
 `hunk`; if the pane lags by more than 10 seconds, it restarts the viewer in place
 automatically on the next refresh. If it's still stuck after that, close the pane and
-run `/herdr-hunk-review:hunk-review` to reopen it.
+run `/hunk-live-review:hunk-review` to reopen it.
 
-**To pause automatic refreshing**, run `/herdr-hunk-review:hunk-pause` — it toggles a marker file that
+**To pause automatic refreshing**, run `/hunk-live-review:hunk-pause` — it toggles a marker file that
 `refresh.sh` checks before rebuilding the pane, and run it again to resume. Recording
 (which repo, which file, which agent, which closing note) is never gated on it — only
 the pane refresh is, so nothing edited while paused is lost once you resume.
@@ -243,11 +248,11 @@ the current patch before deciding what to do (a copy, not a timestamp — a writ
 comparison can't tell two rewrites inside the same second apart, so it isn't trustworthy
 here). An identical patch means the user closed it deliberately and nothing landed since
 — see [Closing the pane](#closing-the-pane): the plugin acknowledges it (resets the
-baseline, same as `/herdr-hunk-review:hunk-baseline`) and it stays closed. A different patch means new code
+baseline, same as `/hunk-live-review:hunk-baseline`) and it stays closed. A different patch means new code
 landed, so it is never acknowledged and the pane reopens automatically instead.
-`/herdr-hunk-review:hunk-pause` never touches this — only `/herdr-hunk-review:hunk-review` bypasses the `shown.patch` check
+`/hunk-live-review:hunk-pause` never touches this — only `/hunk-live-review:hunk-review` bypasses the `shown.patch` check
 (via `refresh.sh session_id force`), reopening the pane whenever there is something to
-show; if there is genuinely nothing to show (every repo already at its baseline), `/herdr-hunk-review:hunk-review`
+show; if there is genuinely nothing to show (every repo already at its baseline), `/hunk-live-review:hunk-review`
 reports that instead of opening an empty pane.
 
 **Inspecting the raw hook payload.** Set `HHR_DEBUG_PAYLOAD=1` in the environment

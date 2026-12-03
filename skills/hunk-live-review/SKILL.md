@@ -1,5 +1,5 @@
 ---
-name: herdr-hunk-review
+name: hunk-live-review
 description: Drive the live session diff pane - navigate the user to a file or hunk, leave review comments, and highlight ranges while explaining. Use when the user asks to walk through the session's changes, points at the diff pane, or asks what changed.
 ---
 
@@ -29,7 +29,7 @@ hunk session list --json | jq -r --arg l "<state-dir>/combined.patch" \
 ```
 
 If `hunk session list` reports no patch session, there is no pane open. Say so and
-offer `/herdr-hunk-review:hunk-review`. Do not try to open one yourself.
+offer `/hunk-live-review:hunk-review`. Do not try to open one yourself.
 
 ## Read before you steer
 

@@ -18,7 +18,7 @@ The `force` argument makes this bypass the "user closed it deliberately" check, 
 closed pane reopens even though nothing changed since it was closed. It does NOT
 override the separate empty-patch guard: if there is nothing to show at all (for
 example, right after the user closed the pane and the plugin acknowledged it, or right
-after `/herdr-hunk-review:hunk-baseline`), no pane opens - there would be nothing in it to show.
+after `/hunk-live-review:hunk-baseline`), no pane opens - there would be nothing in it to show.
 
 If the command above (or `state-root.sh`, when it had to be run) exits non-zero, the
 plugin's data directory could not be found - report its stderr message verbatim and

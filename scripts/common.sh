@@ -60,7 +60,7 @@ hhr_state_root() {
     return 0
   fi
 
-  printf 'herdr-hunk-review: could not resolve a sessions data root (CLAUDE_PLUGIN_DATA unset, no installed-layout root under %s, no legacy root at %s)\n' \
+  printf 'hunk-live-review: could not resolve a sessions data root (CLAUDE_PLUGIN_DATA unset, no installed-layout root under %s, no legacy root at %s)\n' \
     "${plugins_dir:-<unresolved>}/data" "$legacy" >&2
   return 1
 }
@@ -251,7 +251,7 @@ hhr_bash_candidate_roots() {
 
 # Re-snapshot every tracked repo's baseline to its current working state, and clear
 # stored agent notes - the shared core of "acknowledge everything shown so far".
-# Shared by baseline.sh (/herdr-hunk-review:hunk-baseline) and hhr_pane_ensure's pane-close
+# Shared by baseline.sh (/hunk-live-review:hunk-baseline) and hhr_pane_ensure's pane-close
 # acknowledgment path, so both take an identical snapshot instead of drifting apart as
 # two copies. Deliberately does NOT lock: baseline.sh locks around its own call, and
 # hhr_pane_ensure runs inside refresh.sh's lock already - locking again here would

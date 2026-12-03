@@ -1,4 +1,4 @@
-# herdr-hunk-review
+# hunk-live-review
 
 A Claude Code plugin, developed in its own standalone repository. Conventions from any
 surrounding workspace (branch naming, promotion chains, required reviewers) do NOT apply

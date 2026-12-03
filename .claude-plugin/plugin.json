@@ -1,6 +1,6 @@
 {
-  "name": "herdr-hunk-review",
-  "description": "Keeps a live hunk pane showing every change this Claude session made, across every repo, refreshed when any agent or subagent finishes.",
+  "name": "hunk-live-review",
+  "description": "A live hunk diff pane in herdr or Rex that shows every change a Claude Code session made, across every repo, refreshed whenever an agent or subagent finishes.",
   "version": "0.2.0",
   "license": "MIT"
 }
