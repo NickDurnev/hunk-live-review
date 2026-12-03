@@ -30,8 +30,8 @@ Then report one line:
   its diff, so this usually just means everything so far has already been acknowledged.
 - Otherwise: how many files and repos the patch contains.
 
-If `HERDR_ENV` is not `1` and `HC_TERMINAL_ID` is empty (neither the herdr multiplexer
-nor the herdr desktop app hosts this session), also print the command the user should run in another
+If `HERDR_ENV` is not `1`, `HC_TERMINAL_ID` is empty, and `REX_BLOCK` is empty (neither
+the herdr multiplexer, the herdr desktop app, nor Rex hosts this session), also print the command the user should run in another
 terminal, with the real session directory filled in for `<dir>`:
 
 ```

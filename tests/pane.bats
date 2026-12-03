@@ -416,3 +416,113 @@ EOS
   c_line=$(grep -n 'app do pane.close --pane pB' "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
   [ -n "$q_line" ] && [ -n "$c_line" ] && [ "$q_line" -lt "$c_line" ]
 }
+
+# --- Rex backend (REX_BLOCK, rex) ---
+
+# Stubs a Rex server where this session runs in block bHHR1 and a split creates the
+# viewer block bHHR9. rex logs as "rex ...". The IDs are ones a real server never
+# issues, so even a test that somehow reaches the real rex cannot match a real block.
+rex_stubs() {
+  export REX_BLOCK=bHHR1
+  cat > "$STUB/rex" <<'EOS'
+#!/bin/sh
+echo "rex $@" >> "$HERDR_STUB_LOG"
+case "$1 $2" in
+  "block inspect")
+    if [ "$3" = bHHR1 ] || { [ "$3" = bHHR9 ] && { grep -q '^rex split' "$HERDR_STUB_LOG" || [ -n "$HHR_TEST_VIEWER_LIVE" ]; }; }; then
+      echo '{}'
+    else
+      exit 1
+    fi ;;
+  "block call") echo '{"columns":200,"rows":50}' ;;
+  "split -b")   echo '{"block_ids":["bHHR9"]}' ;;
+  *) : ;;
+esac
+EOS
+  chmod +x "$STUB/rex"
+}
+
+@test "rex: ensure splits this session's own block without focus, and runs the viewer" {
+  rex_stubs
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+  src "hhr_pane_ensure '$DIR'"
+  [ "$(cat "$DIR/pane")" = "bHHR9" ]
+  grep -q 'rex split -b bHHR1 --split right --focus=false' "$HERDR_STUB_LOG"
+  grep -F "rex send -b bHHR9 hunk patch $DIR/combined.patch" "$HERDR_STUB_LOG"
+  grep -q 'rex send-key -b bHHR9 enter' "$HERDR_STUB_LOG"
+}
+
+@test "rex: a tall pane is split below, not down" {
+  rex_stubs
+  sed -i.bak 's/"columns":200,"rows":50/"columns":80,"rows":50/' "$STUB/rex"
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'rex split -b bHHR1 --split below' "$HERDR_STUB_LOG"
+}
+
+@test "rex: the herdr TUI wins when both HERDR_ENV and REX_BLOCK are set" {
+  rex_stubs
+  export HERDR_ENV=1
+  run src "hhr_pane_backend"
+  [ "$output" = tui ]
+}
+
+@test "rex: ensure does nothing when rex is not installed" {
+  rex_stubs
+  rm -f "$STUB/rex" "$HHR_STUB_BIN/rex"
+  while rpath=$(command -v rex 2>/dev/null); do
+    rdir=$(dirname "$rpath")
+    PATH=$(printf '%s' "$PATH" | awk -v d="$rdir" 'BEGIN{RS=":"} $0!=d{printf "%s:", $0}' | sed 's/:$//')
+    export PATH
+  done
+  src "hhr_pane_ensure '$DIR'"
+  [ ! -f "$DIR/pane" ]
+}
+
+@test "rex: a stored block with a live viewer is reused without splitting or sending" {
+  rex_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'bHHR9' > "$DIR/pane"
+  src "hhr_pane_ensure '$DIR'"
+  run grep -q '^rex split' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+  run grep -q '^rex send' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}
+
+@test "rex: an empty pane ID never reaches rex send, which would type into REX_BLOCK" {
+  rex_stubs
+  src "hhr_pane_run '' 'echo x'; hhr_pane_keys '' q; hhr_pane_close ''"
+  run grep -q '^rex send\|^rex block close' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}
+
+@test "rex: restart presses q in the viewer block before running the viewer again" {
+  rex_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'bHHR9' > "$DIR/pane"
+  src "hhr_pane_restart '$DIR'"
+  q_line=$(grep -n 'rex send-key -b bHHR9 q' "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  r_line=$(grep -n 'rex send -b bHHR9 hunk'  "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$q_line" ] && [ -n "$r_line" ] && [ "$q_line" -lt "$r_line" ]
+}
+
+@test "rex: ensure is silent on stdout" {
+  rex_stubs
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+  run src "hhr_pane_ensure '$DIR'"
+  [ -z "$output" ]
+}
+
+@test "rex: cleanup.sh presses q, closes the block, and removes the pane file" {
+  rex_stubs
+  export HHR_TEST_VIEWER_LIVE=1
+  printf 'bHHR9' > "$DIR/pane"
+  run sh -c 'printf "%s" "$1" | sh "$2/scripts/cleanup.sh"' _ "$(session_end_payload s1)" "$HHR_ROOT"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -f "$DIR/pane" ]
+  q_line=$(grep -n 'rex send-key -b bHHR9 q'   "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  c_line=$(grep -n 'rex block close bHHR9'     "$HERDR_STUB_LOG" | head -1 | cut -d: -f1)
+  [ -n "$q_line" ] && [ -n "$c_line" ] && [ "$q_line" -lt "$c_line" ]
+}

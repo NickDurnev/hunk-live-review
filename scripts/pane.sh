@@ -1,4 +1,4 @@
-# Sourced. Owns the herdr pane running the hunk viewer.
+# Sourced. Owns the pane (herdr or Rex) running the hunk viewer.
 
 hhr_viewer_cmd() {
   printf 'hunk patch %s/combined.patch --agent-context %s/agent-context.json --agent-notes --watch' "$1" "$1"
@@ -8,12 +8,15 @@ hhr_viewer_cmd() {
 #   tui - the herdr terminal multiplexer (`herdr` server). It sets HERDR_ENV=1 in its panes.
 #   app - the herdr desktop app. Its terminals run in herdr-core, which sets
 #         HC_TERMINAL_ID; the window is driven with `herdr-app`, the terminals with `hc`.
-# Empty when neither is present, which every caller treats as "no pane, silently".
-# The TUI wins when both are set: a herdr TUI running inside a desktop-app terminal owns
+#   rex - the Rex terminal. It sets REX_BLOCK, the block (pane) this session runs in.
+# Empty when none is present, which every caller treats as "no pane, silently".
+# The TUI wins when several are set: a herdr TUI running inside another terminal owns
 # the pane this session actually sits in.
 hhr_pane_backend() {
   if [ "${HERDR_ENV:-}" = 1 ] && command -v herdr >/dev/null 2>&1; then
     echo tui
+  elif [ -n "${REX_BLOCK:-}" ] && command -v rex >/dev/null 2>&1; then
+    echo rex
   elif [ -n "${HC_TERMINAL_ID:-}" ] && command -v herdr-app >/dev/null 2>&1 \
        && command -v hc >/dev/null 2>&1; then
     echo app
@@ -37,6 +40,7 @@ hhr_pane_alive() {
   case "$(hhr_pane_backend)" in
     tui) herdr pane list 2>/dev/null | jq -e --arg p "$1" '[.result.panes[].pane_id] | index($p)' >/dev/null 2>&1 ;;
     app) [ -n "$(hhr_app_terminal_of "$1")" ] ;;
+    rex) rex block inspect "$1" --json >/dev/null 2>&1 ;;
     *)   return 1 ;;
   esac
 }
@@ -47,6 +51,7 @@ hhr_pane_size() {
     tui) herdr pane layout --current 2>/dev/null \
            | jq -r '"\(.result.layout.area.width // 120) \(.result.layout.area.height // 40)"' 2>/dev/null ;;
     app) hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '"\(.cols // 120) \(.rows // 40)"' 2>/dev/null ;;
+    rex) rex block call -b "$REX_BLOCK" size 2>/dev/null | jq -r '"\(.columns // 120) \(.rows // 40)"' 2>/dev/null ;;
   esac
 }
 
@@ -74,6 +79,13 @@ hhr_pane_split() {
       fi
       printf '%s\n' "$new"
       ;;
+    rex)
+      # Anchor on this session's own block, not the focused one: the person may be
+      # looking at another tab. Rex calls the lower side "below", herdr "down".
+      case "$1" in down) side=below ;; *) side="$1" ;; esac
+      rex split -b "$REX_BLOCK" --split "$side" --focus=false --cwd "$PWD" --label hunk --json 2>/dev/null \
+        | jq -r '.block_ids[0] // empty' 2>/dev/null
+      ;;
   esac
 }
 
@@ -84,6 +96,11 @@ hhr_pane_run() {
     app)
       t=$(hhr_app_terminal_of "$1")
       [ -n "$t" ] && { hc send "$t" "$2" >/dev/null 2>&1 || true; }
+      ;;
+    # rex send and send-key fall back to REX_BLOCK - the Claude pane - when -b is
+    # empty, so an empty pane ID must never reach them.
+    rex)
+      [ -n "$1" ] && { rex send -b "$1" "$2" >/dev/null 2>&1 && rex send-key -b "$1" enter >/dev/null 2>&1 || true; }
       ;;
   esac
   return 0
@@ -97,6 +114,7 @@ hhr_pane_keys() {
       t=$(hhr_app_terminal_of "$1")
       [ -n "$t" ] && { hc keys "$t" "$2" >/dev/null 2>&1 || true; }
       ;;
+    rex) [ -n "$1" ] && { rex send-key -b "$1" "$2" >/dev/null 2>&1 || true; } ;;
   esac
   return 0
 }
@@ -105,6 +123,7 @@ hhr_pane_close() {
   case "$(hhr_pane_backend)" in
     tui) herdr pane close "$1" >/dev/null 2>&1 || true ;;
     app) herdr-app do pane.close --pane "$1" >/dev/null 2>&1 || true ;;
+    rex) [ -n "$1" ] && { rex block close "$1" >/dev/null 2>&1 || true; } ;;
   esac
   return 0
 }
