@@ -511,6 +511,54 @@ EOS
   grep -q 'rex split -b bHHR1 --split below' "$HERDR_STUB_LOG"
 }
 
+# Two Rex sessions: sOwn holds this session's block bHHR1, which reports 65x40 - the size
+# Rex keeps from when a since-closed pane sat beside it - and sOther holds bHHR2 (134x40,
+# shown by the same app) and bHHR3 (326x98, shown by no app, so its size is left over from
+# some earlier window). $1 is the app that last showed bHHR1, as JSON; $2 any extra blocks
+# in this session's own window.
+rex_stubs_two_sessions() {
+  rex_stubs
+  export HHR_TEST_OWNER="$1" HHR_TEST_OWN_EXTRA="$2"
+  cat > "$STUB/rex" <<'EOS'
+#!/bin/sh
+echo "rex $@" >> "$HERDR_STUB_LOG"
+own='{"block_id":"bHHR1","window_id":"wOwn","owner":'"$HHR_TEST_OWNER"'}'
+case "$*" in
+  "block inspect bHHR1"*) echo '{"session_id":"sOwn","block":'"$own"'}' ;;
+  "block inspect"*)       grep -q '^rex split' "$HERDR_STUB_LOG" || exit 1; echo '{}' ;;
+  "session ls --json")    echo '{"sessions":[{"session_id":"sOwn"},{"session_id":"sOther"}]}' ;;
+  "block ls -s sOwn --json")   echo '{"blocks":['"$own$HHR_TEST_OWN_EXTRA"']}' ;;
+  "block ls -s sOther --json") echo '{"blocks":[{"block_id":"bHHR2","window_id":"w2","owner":"client:A"},{"block_id":"bHHR3","window_id":"w3"}]}' ;;
+  # With REX_BLOCK set, rex looks for a block only in that block's session unless -s
+  # names another one.
+  "block call -s sOther -b bHHR2 size") echo '{"columns":134,"rows":40}' ;;
+  "block call -s sOther -b bHHR3 size") echo '{"columns":326,"rows":98}' ;;
+  "block call -b bHHR2"*|"block call -b bHHR3"*) echo 'Error: block target not found' >&2; exit 1 ;;
+  "block call"*)          echo '{"columns":65,"rows":40}' ;;
+  "split -b"*)            echo '{"block_ids":["bHHR9"]}' ;;
+esac
+EOS
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+}
+
+@test "rex: a session alone in its window splits by the full window size, not a stale one" {
+  rex_stubs_two_sessions '"client:A"' ''
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'rex split -b bHHR1 --split right' "$HERDR_STUB_LOG"
+}
+
+@test "rex: a session sharing its window with another pane splits by its own size" {
+  rex_stubs_two_sessions '"client:A"' ',{"block_id":"bHHR4","window_id":"wOwn","owner":"client:A"}'
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'rex split -b bHHR1 --split below' "$HERDR_STUB_LOG"
+}
+
+@test "rex: a session no app has shown splits by its own size" {
+  rex_stubs_two_sessions null ''
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'rex split -b bHHR1 --split below' "$HERDR_STUB_LOG"
+}
+
 @test "rex: the herdr TUI wins when both HERDR_ENV and REX_BLOCK are set" {
   rex_stubs
   export HERDR_ENV=1

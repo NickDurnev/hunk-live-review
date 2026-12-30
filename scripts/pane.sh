@@ -68,13 +68,49 @@ hhr_app_pane_size() {
   done | awk '$1 > w { w = $1 } $2 > h { h = $2 } END { print (w ? w : 120), (h ? h : 40) }'
 }
 
+# Rex: prints "<width> <height>" of this session's block, in character cells.
+# Rex has the same stale-size hazard as the desktop app (see hhr_app_pane_size), but does
+# not say which session is on screen. It does not need to: a block alone in its window
+# fills it, so the biggest block shown by the same app is the right size either way.
+# "owner" is the app that last sized a block. A block without one kept its size from some
+# earlier window, so it is never used as a reference.
+hhr_rex_pane_size() {
+  others=""
+  # "<session> <window> <owner>" - empty when no app has sized this block.
+  own=$(rex block inspect "$REX_BLOCK" --json 2>/dev/null | jq -r '
+    select(.session_id and .block.window_id and .block.owner)
+    | "\(.session_id) \(.block.window_id) \(.block.owner)"' 2>/dev/null)
+  if [ -n "$own" ]; then
+    own_session=${own%% *}; owner=${own##* }
+    own_window=${own#* }; own_window=${own_window%% *}
+    count=$(rex block ls -s "$own_session" --json 2>/dev/null \
+      | jq -r --arg w "$own_window" '[.blocks[] | select(.window_id == $w)] | length' 2>/dev/null)
+    if [ "$count" = 1 ]; then
+      others=$(rex session ls --json 2>/dev/null | jq -r '.sessions[].session_id' 2>/dev/null \
+        | while read -r s; do
+            rex block ls -s "$s" --json </dev/null 2>/dev/null \
+              | jq -r --arg s "$s" --arg o "$owner" \
+                  '.blocks[] | select(.owner == $o) | "\($s) \(.block_id)"' 2>/dev/null
+          done)
+    fi
+  fi
+  {
+    rex block call -b "$REX_BLOCK" size </dev/null 2>/dev/null
+    # -s is required: with REX_BLOCK set, rex finds only blocks of that block's session.
+    printf '%s\n' "$others" | while read -r s b; do
+      [ -n "$b" ] || continue
+      rex block call -s "$s" -b "$b" size </dev/null 2>/dev/null
+    done
+  } | jq -r '"\(.columns // 0) \(.rows // 0)"' 2>/dev/null | awk '$1 > w { w = $1 } $2 > h { h = $2 } END { print (w ? w : 120), (h ? h : 40) }'
+}
+
 # Prints "<width> <height>" of this session's pane, in character cells.
 hhr_pane_size() {
   case "$(hhr_pane_backend)" in
     tui) herdr pane layout --current 2>/dev/null \
            | jq -r '"\(.result.layout.area.width // 120) \(.result.layout.area.height // 40)"' 2>/dev/null ;;
     app) hhr_app_pane_size ;;
-    rex) rex block call -b "$REX_BLOCK" size 2>/dev/null | jq -r '"\(.columns // 120) \(.rows // 40)"' 2>/dev/null ;;
+    rex) hhr_rex_pane_size ;;
   esac
 }
 
