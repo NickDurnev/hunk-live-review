@@ -332,5 +332,5 @@ Ordinary commits never touch the version — only a release does, via `bump.sh`.
 
 ## Tests
 
-Requires `bats-core`: `brew install bats-core`. Then `bats tests/` — 115 tests, all
+Requires `bats-core`: `brew install bats-core`. Then `bats tests/` — 200 tests, all
 passing.
