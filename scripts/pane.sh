@@ -45,12 +45,35 @@ hhr_pane_alive() {
   esac
 }
 
+# Desktop app: prints "<width> <height>" of this session's pane, in character cells.
+# hc only resizes a terminal while it is on screen. In a hidden tab the size is whatever
+# it last was - half a tab if a since-closed pane sat beside it, or 120x40 if it was
+# never shown - and a pane split by that size lands below a wide session. A session alone
+# in its tab fills the tab once shown, so measure a full tab instead: no terminal is
+# bigger than that, and the biggest one in the window has filled it. A session sharing
+# its tab keeps its own size, which is the best that can be known.
+hhr_app_pane_size() {
+  terms="$HC_TERMINAL_ID"
+  shown=$(herdr-app status 2>/dev/null | jq -r '.tab // empty' 2>/dev/null)
+  if [ -n "$shown" ]; then
+    # Terminals on other machines ("box/t7") are skipped: asking them is a network trip.
+    others=$(herdr-app ls 2>/dev/null | jq -r --arg t "$HC_TERMINAL_ID" --arg shown "$shown" '
+      ([.. | objects | select(.terminals?) | select(any(.terminals[]; .terminal == $t))][0]) as $own
+      | select($own != null and $own.id != $shown and ($own.terminals | length) == 1)
+      | .. | objects | .terminal? | strings | select(contains("/") | not)' 2>/dev/null)
+    [ -n "$others" ] && terms="$others"
+  fi
+  for t in $terms; do
+    hc get "$t" --json </dev/null 2>/dev/null | jq -r '"\(.cols // 0) \(.rows // 0)"' 2>/dev/null
+  done | awk '$1 > w { w = $1 } $2 > h { h = $2 } END { print (w ? w : 120), (h ? h : 40) }'
+}
+
 # Prints "<width> <height>" of this session's pane, in character cells.
 hhr_pane_size() {
   case "$(hhr_pane_backend)" in
     tui) herdr pane layout --current 2>/dev/null \
            | jq -r '"\(.result.layout.area.width // 120) \(.result.layout.area.height // 40)"' 2>/dev/null ;;
-    app) hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '"\(.cols // 120) \(.rows // 40)"' 2>/dev/null ;;
+    app) hhr_app_pane_size ;;
     rex) rex block call -b "$REX_BLOCK" size 2>/dev/null | jq -r '"\(.columns // 120) \(.rows // 40)"' 2>/dev/null ;;
   esac
 }

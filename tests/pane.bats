@@ -353,6 +353,56 @@ EOS
   grep -F "hc send tHHR9 hunk patch $DIR/combined.patch" "$HERDR_STUB_LOG"
 }
 
+# A window with two spaces: this session's tab tbOwn and another tab tbOther holding
+# tHHR2 (full width) and a terminal on another machine. $1 is the tab on screen, $2 any
+# extra terminals in this session's own tab. This session's terminal reports 70x40, the
+# size hc keeps from when a since-closed pane sat beside it.
+app_stubs_two_tabs() {
+  app_stubs
+  export HHR_TEST_SHOWN_TAB="$1" HHR_TEST_OWN_EXTRA="$2"
+  cat > "$STUB/herdr-app" <<'EOS'
+#!/bin/sh
+echo "app $@" >> "$HERDR_STUB_LOG"
+case "$1 $2" in
+  "ls ") echo '{"spaces":[{"tabs":[{"id":"tbOwn","terminals":[{"terminal":"tHHR1","pane":"pA"}'"$HHR_TEST_OWN_EXTRA"']}]},{"tabs":[{"id":"tbOther","terminals":[{"terminal":"tHHR2","pane":"pC"},{"terminal":"box/tHHR3","pane":"pD"}]}]}]}' ;;
+  "status ") echo '{"focused_pane":"pC","tab":"'"$HHR_TEST_SHOWN_TAB"'"}' ;;
+  "do pane.split") echo '{"pane":"pB","terminal":"tHHR9"}' ;;
+  *) echo '{"ok":true}' ;;
+esac
+EOS
+  cat > "$STUB/hc" <<'EOS'
+#!/bin/sh
+echo "hc $@" >> "$HERDR_STUB_LOG"
+case "$1 $2" in
+  "get tHHR2") echo '{"cols":138,"rows":40}' ;;
+  "get "*) echo '{"cols":70,"rows":40}' ;;
+  *) echo '{}' ;;
+esac
+EOS
+  export HHR_TEST_SESSIONS='{"sessions":[]}'
+}
+
+@test "app: a session alone in a hidden tab splits by the full tab size, not its stale one" {
+  app_stubs_two_tabs tbOther ''
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'app do pane.split --direction right --pane pA' "$HERDR_STUB_LOG"
+  # A terminal on another machine means a network round trip inside a hook.
+  run grep -q 'hc get box/' "$HERDR_STUB_LOG"
+  [ "$status" -ne 0 ]
+}
+
+@test "app: a session in the visible tab splits by its own size" {
+  app_stubs_two_tabs tbOwn ''
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'app do pane.split --direction down --pane pA' "$HERDR_STUB_LOG"
+}
+
+@test "app: a session sharing a hidden tab with another pane splits by its own size" {
+  app_stubs_two_tabs tbOther ',{"terminal":"tHHR4","pane":"pE"}'
+  src "hhr_pane_ensure '$DIR'"
+  grep -q 'app do pane.split --direction down --pane pA' "$HERDR_STUB_LOG"
+}
+
 @test "app: ensure opens no pane when this session's terminal is not in the window" {
   app_stubs
   export HC_TERMINAL_ID=t-hidden
