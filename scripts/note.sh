@@ -12,6 +12,7 @@
 set -e
 here="$(dirname "$0")"
 . "$here/common.sh"
+. "$here/sidecar.sh"
 
 payload=$(cat)
 hhr_have jq || exit 0
@@ -55,8 +56,9 @@ elif [ -n "$transcript" ]; then
 fi
 
 # Collapse whitespace and truncate exactly the way the sidecar renders notes (same
-# HHR_NOTE_MAX_CHARS, from common.sh), so a note read back out of state.json is
-# already what the pane will show, regardless of which source it came from.
+# clip_note from sidecar.sh, same HHR_NOTE_MAX_CHARS from common.sh), so a note read
+# back out of state.json is already what the pane will show, regardless of which source
+# it came from.
 #
 # Guard, not a second source of truth: common.sh remains the one place the intended
 # value is configured. This default only stops an unset/empty HHR_NOTE_MAX_CHARS
@@ -66,7 +68,7 @@ fi
 : "${HHR_NOTE_MAX_CHARS:=300}"
 if [ "$note_source" != none ]; then
   note_text=$(printf '%s' "$note_text" \
-    | jq -Rsr --arg m "$HHR_NOTE_MAX_CHARS" '. | gsub("\\s+"; " ") | .[0:($m|tonumber)]')
+    | jq -Rsr --arg m "$HHR_NOTE_MAX_CHARS" "$HHR_JQ_CLIP_NOTE"'clip_note($m|tonumber)')
 fi
 
 state="$dir/state.json"

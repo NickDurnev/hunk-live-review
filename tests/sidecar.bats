@@ -152,6 +152,16 @@ EOF
   [ "$(jq -r '.files[0].annotations[0].summary | length' "$DIR/agent-context.json")" -lt 400 ]
 }
 
+@test "the rendered note is cut between words and marked as cut" {
+  long="$(jq -nr '[range(60) | "0123456789"] | join(" ")')"
+  want="$(jq -nr '[range(27) | "0123456789"] | join(" ")')"
+  write_state "$(jq -nc --arg f "/x/repoA/tracked.txt" --arg o "$long" \
+    '{repos:{"/x/repoA":{baseline:"b",prefix:"repoA"}},
+      agents:{a1:{type:"impl",output:$o,files:[$f]}}}')"
+  build
+  [ "$(jq -r '.files[0].annotations[0].summary' "$DIR/agent-context.json")" = "[impl] $want..." ]
+}
+
 @test "renders two agents on one file as two annotations" {
   write_state "$(jq -nc --arg f "/x/repoA/tracked.txt" \
     '{repos:{"/x/repoA":{baseline:"b",prefix:"repoA"}},

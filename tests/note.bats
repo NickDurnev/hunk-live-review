@@ -145,6 +145,32 @@ $line3"
   [ "${#got}" -eq 300 ]
 }
 
+# n ten-digit words: with 60 of them the limit lands in the middle of a word.
+words_report() {
+  jq -nr --argjson n "$1" '[range($n) | "0123456789"] | join(" ")'
+}
+
+@test "a long report is cut between words and marked as cut" {
+  printf '%s' "$(subagent_stop_payload s1 a1 impl "$(words_report 60)")" | sh "$HHR_ROOT/scripts/note.sh"
+  # 300 - 3 for the marker leaves 27 whole words (27*11-1 = 296 chars).
+  [ "$(jq -r '.agents.a1.output' "$DIR/state.json")" = "$(words_report 27)..." ]
+}
+
+@test "a report of exactly the limit is kept whole and unmarked" {
+  exact="$(words_report 27) abc"
+  [ "${#exact}" -eq 300 ]
+  printf '%s' "$(subagent_stop_payload s1 a1 impl "$exact")" | sh "$HHR_ROOT/scripts/note.sh"
+  [ "$(jq -r '.agents.a1.output' "$DIR/state.json")" = "$exact" ]
+}
+
+@test "a long unbroken token is cut inside the token, not dropped" {
+  token="$(head -c 500 /dev/zero | tr '\0' 'x')"
+  printf '%s' "$(subagent_stop_payload s1 a1 impl "See $token")" | sh "$HHR_ROOT/scripts/note.sh"
+  got="$(jq -r '.agents.a1.output' "$DIR/state.json")"
+  [ "${#got}" -eq 300 ]
+  case "$got" in "See xxx"*"xxx...") : ;; *) false ;; esac
+}
+
 # --- HHR_NOTE_MAX_CHARS guard: an unset/empty constant must not mean no notes ---
 
 @test "note.sh still stores a note when HHR_NOTE_MAX_CHARS is unset" {

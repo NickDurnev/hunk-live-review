@@ -3,6 +3,22 @@
 # source common.sh before this file, but hhr_build_sidecar falls back to a default
 # on its own if that was skipped - see the guard comment at its point of use.
 
+# jq function shared with note.sh, which sources this file for it. Collapses whitespace
+# and caps a note at $max characters INCLUDING the "..." that marks the cut, so running
+# it on an already clipped note changes nothing. It drops the word the cut lands in,
+# unless that "word" is over 40 characters (a URL, a hash): dropping that could discard
+# most of the note, so it is cut in the middle instead.
+HHR_JQ_CLIP_NOTE='
+  def clip_note($max):
+    gsub("\\s+"; " ")
+    | if length <= $max then .
+      else .[($max - 3):($max - 2)] as $next
+        | .[0:($max - 3)]
+        | (if $next == " " then . else sub(" [^ ]{0,40}$"; "") end)
+        | sub(" $"; "") + "..."
+      end;
+'
+
 # Prints "<prefixed-path>\t<side>\t<line>" for every file in the patch. The anchor
 # prefers the first ADDED line (the common replace-one-line shape is "-old" then
 # "+new", and the spec wants the new-side line); it falls back to the first REMOVED
@@ -84,7 +100,7 @@ hhr_build_sidecar() {
   # trace, which is exactly the "notes vanish and look like there was nothing to
   # show" failure this guard exists to prevent. Leave a breadcrumb on disk instead,
   # the same way hhr_mark_shown (pane.sh) does for its own silent-write hazard.
-  if jq -r --arg m "$HHR_NOTE_MAX_CHARS" '
+  if jq -r --arg m "$HHR_NOTE_MAX_CHARS" "$HHR_JQ_CLIP_NOTE"'
     [.repos | to_entries[] | {root: .key, prefix: .value.prefix}] as $repos
     | .agents | to_entries[]
     | . as $a
@@ -99,7 +115,7 @@ hhr_build_sidecar() {
     | ($r.prefix + "/" + ($f | ltrimstr($r.root + "/"))) as $p
     | [$p,
        (($a.value.type // "agent")),
-       (($a.value.output // "") | gsub("\\s+"; " ") | .[0:($m|tonumber)])
+       (($a.value.output // "") | clip_note($m|tonumber))
       ] | @tsv
   ' "$state" >> "$notes" 2>/dev/null; then
     rm -f "$dir/.notes-extract-error" 2>/dev/null
