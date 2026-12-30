@@ -162,6 +162,10 @@ including the part that would otherwise have been swallowed. The check is exact:
 patch that is byte-for-byte identical to what was last shown gets acknowledged; anything
 else reopens the pane.
 
+Ending the session closes the pane too, but that is not an acknowledgment. If you resume
+the session (`claude --resume`), the pane stays shut until new work lands, then reopens
+showing everything not yet acknowledged. Run `/hunk-live-review:hunk-review` to open it sooner.
+
 `/hunk-live-review:hunk-baseline` does the same acknowledgment explicitly, on demand, without requiring you
 to close the pane first — useful when you want to mark everything as reviewed but keep
 watching for what comes next.

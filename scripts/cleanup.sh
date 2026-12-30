@@ -17,9 +17,10 @@ session=$(printf '%s' "$payload" | hhr_json_get session_id)
 # Read-only: never mkdir here (hhr_state_dir would), a torn-down session has nothing
 # left to create.
 dir="$(hhr_state_root)/$session"
-# `shown.patch` outlives the pane by design (it's how a closed pane stays closed
-# across refreshes), but the session itself is ending, so nothing should be left
-# behind.
-rm -f "$dir/shown.patch"
+# Keep `shown.patch`: `claude --resume` continues this session under the same id, and
+# without that record its first quiet turn reopens the pane on work already shown. The
+# marker tells hhr_pane_ensure that the plugin closed this pane, not the user, so the
+# work must not be acknowledged as reviewed.
+[ -f "$dir/pane" ] && : > "$dir/closed-at-session-end"
 hhr_pane_dismiss "$dir"
 exit 0

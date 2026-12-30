@@ -263,13 +263,14 @@ EOF
   [ -z "$output" ]
 }
 
-@test "cleanup.sh removes the shown.patch marker along with the pane file" {
+@test "cleanup.sh keeps shown.patch, so a resumed session knows what was already shown" {
   export HERDR_ENV=1
   printf 'w1:p9' > "$DIR/pane"
   cp "$DIR/combined.patch" "$DIR/shown.patch"
   run sh -c 'printf "%s" "$1" | sh "$2/scripts/cleanup.sh"' _ "$(session_end_payload s1)" "$HHR_ROOT"
   [ "$status" -eq 0 ]
-  [ ! -f "$DIR/shown.patch" ]
+  [ ! -f "$DIR/pane" ]
+  cmp -s "$DIR/combined.patch" "$DIR/shown.patch"
 }
 
 @test "hhr_mark_shown writes shown.patch byte-for-byte after a successful display" {

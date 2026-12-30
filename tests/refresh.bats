@@ -357,3 +357,49 @@ EOF
   run grep -q 'pane close' "$HERDR_STUB_LOG"
   [ "$status" -ne 0 ]
 }
+
+end_session() {
+  session_end_payload s1 | sh "$HHR_ROOT/scripts/cleanup.sh"
+}
+
+@test "a resumed session does not reopen the pane when nothing changed, and does not acknowledge the work" {
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  before="$(jq -r --arg r "$REPO" '.repos[$r].baseline' "$DIR/state.json")"
+
+  # `claude --resume` keeps the session id, and so this state dir. Several quiet turns
+  # after it must all leave the pane closed, not just the first.
+  end_session
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ "$(grep -c 'pane split' "$HERDR_STUB_LOG")" -eq 1 ]
+  [ ! -f "$DIR/pane" ]
+  # The plugin closed that pane, not the user, so the work is not marked as reviewed.
+  [ "$before" = "$(jq -r --arg r "$REPO" '.repos[$r].baseline' "$DIR/state.json")" ]
+  grep -q '^+change' "$DIR/combined.patch"
+}
+
+@test "a resumed session reopens the pane on a new change, and a later close is acknowledged" {
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  end_session
+  printf 'after resume\n' >> "$REPO/tracked.txt"
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ "$(grep -c 'pane split' "$HERDR_STUB_LOG")" -eq 2 ]
+  grep -q '^+change' "$DIR/combined.patch"
+  grep -q '^+after resume' "$DIR/combined.patch"
+
+  rm -f "$DIR/pane"
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  [ "$(grep -c 'pane split' "$HERDR_STUB_LOG")" -eq 2 ]
+  [ ! -s "$DIR/combined.patch" ]
+}
+
+@test "force opens the pane in a resumed session even when nothing changed" {
+  stub_closed_pane
+  sh "$HHR_ROOT/scripts/refresh.sh" s1
+  end_session
+  sh "$HHR_ROOT/scripts/refresh.sh" s1 force
+  [ "$(grep -c 'pane split' "$HERDR_STUB_LOG")" -eq 2 ]
+  [ -f "$DIR/pane" ]
+}

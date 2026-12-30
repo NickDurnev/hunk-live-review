@@ -45,6 +45,7 @@ hhr_build_sidecar "$dir"
 # so a pane left open here would show changes that no longer exist: close it.
 if [ ! -s "$dir/combined.patch" ]; then
   hhr_pane_dismiss "$dir"
+  rm -f "$dir/shown.patch"
   exit 0
 fi
 

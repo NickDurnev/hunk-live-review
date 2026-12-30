@@ -129,7 +129,8 @@ hhr_pane_close() {
 }
 
 # Quits the viewer, closes its pane, and forgets both. `pane close` on a live TUI can
-# leave the process running, so the viewer is quit first.
+# leave the process running, so the viewer is quit first. Leaves shown.patch alone: what
+# happens to that record depends on why the pane is being closed, so callers decide.
 hhr_pane_dismiss() {
   dir="$1"
   [ -f "$dir/pane" ] || return 0
@@ -138,7 +139,7 @@ hhr_pane_dismiss() {
     hhr_pane_keys "$pane" q
     hhr_pane_close "$pane"
   fi
-  rm -f "$dir/pane" "$dir/shown.patch"
+  rm -f "$dir/pane"
   return 0
 }
 
@@ -164,7 +165,8 @@ hhr_mark_shown() {
   dir="$1"
   tmp="$dir/.shown.patch.tmp.$$"
   if cp "$dir/combined.patch" "$tmp" 2>/dev/null && mv "$tmp" "$dir/shown.patch" 2>/dev/null; then
-    rm -f "$dir/.shown-patch-error" 2>/dev/null
+    # A pane is on screen again, so its next disappearance is the user's doing.
+    rm -f "$dir/.shown-patch-error" "$dir/closed-at-session-end" 2>/dev/null
     return 0
   fi
   rm -f "$tmp" 2>/dev/null
@@ -196,6 +198,10 @@ hhr_pane_ensure() {
   # new content landed or the pane has never been opened, so fall through and (re)open
   # it.
   if [ -f "$dir/shown.patch" ] && cmp -s "$dir/combined.patch" "$dir/shown.patch"; then
+    # Unless cleanup.sh closed it: a resumed session (`claude --resume` keeps the session
+    # id, so this state dir) has nothing new to show, but the user never dismissed this
+    # work either. Stay closed without acknowledging; the next change shows all of it.
+    [ -e "$dir/closed-at-session-end" ] && return 0
     # Closing the pane means "I have reviewed this; don't show it to me again". The
     # close is only detected here, one refresh later than it actually happened - but
     # the caller (refresh.sh) already rebuilt combined.patch just before calling us, so
