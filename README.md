@@ -101,6 +101,10 @@ of silently doing nothing.
 - **`awk`**, **`stat`**, **`date`**, **`cmp`** — required. Used respectively to anchor
   notes to changed lines, read lock/patch mtimes, parse `hunk`'s session timestamps, and
   detect whether a rebuilt patch actually changed.
+- **[`hunk`](https://hunk.dev/)** — required for the live pane. It is the diff viewer the
+  pane runs, it is not bundled with this plugin, and it must be on `PATH`. Install it with
+  `brew install hunk` or `npm install -g hunkdiff`. Without it no pane opens; the combined
+  patch is still written and can be opened with any other diff viewer.
 - **A pane host** — optional. The pane opens in any of these hosts:
   - the herdr terminal multiplexer (`herdr` CLI; it sets `HERDR_ENV=1` in its panes),
   - the herdr desktop app (`herdr-app` and `hc` CLIs; its terminals set `HC_TERMINAL_ID`), or
@@ -109,22 +113,27 @@ of silently doing nothing.
   When several are set, the herdr multiplexer wins, then Rex, then the herdr desktop
   app. Without any of them, no pane opens, but the combined patch and sidecar files are still
   written to the session's state directory on every refresh.
-- **`hunk`** — optional. Without it, the same applies: no viewer opens, but the patch
-  file is still produced and can be opened with any other diff viewer.
 
 Developed and tested on macOS with bash 3.2; every script is POSIX `sh`, with no
 bash-only or GNU-only constructs.
 
 ## Installation
 
-In Claude Code, run **both** commands, in this order:
+First install [Hunk](https://hunk.dev/), the diff viewer the pane runs. The plugin does not
+install it for you:
+
+```
+brew install hunk          # or: npm install -g hunkdiff
+```
+
+Then, in Claude Code, run **both** commands, in this order:
 
 ```
 /plugin marketplace add NickDurnev/hunk-live-review
 /plugin install hunk-live-review@nickdurnev
 ```
 
-The first registers this repo as a plugin marketplace; the second installs from it.
+The first `/plugin` command registers this repo as a plugin marketplace; the second installs from it.
 Running only the second gives `Marketplace "nickdurnev" not found` — `/plugin install`
 resolves names that are already registered, it does not fetch them.
 
@@ -139,7 +148,7 @@ To work from a local checkout instead, point the first command at the directory:
 `/plugin uninstall herdr-hunk-review@nickdurnev`, then the two commands above. The old
 GitHub URL redirects to the new one.
 
-Nothing else is required: the hooks register themselves, and the pane appears the first
+With Hunk installed, nothing else needs configuring: the hooks register themselves, and the pane appears the first
 time the session changes a file in a git repository.
 
 ## Closing the pane
