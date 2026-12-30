@@ -2,9 +2,6 @@
 
 ![version](https://img.shields.io/github/v/tag/NickDurnev/hunk-live-review?label=hunk-live-review&color=blue&sort=semver)
 
-The badge above reads the latest git tag from GitHub. Until this repo is published and
-the first `v0.1.0` tag is pushed, it will render `unknown` — that's expected, not broken.
-
 https://github.com/user-attachments/assets/31f07128-c9a3-4c0d-b8f8-553f68715683
 
 ## What it is
