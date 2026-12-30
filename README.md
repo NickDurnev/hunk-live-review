@@ -5,8 +5,7 @@
 The badge above reads the latest git tag from GitHub. Until this repo is published and
 the first `v0.1.0` tag is pushed, it will render `unknown` — that's expected, not broken.
 
-<!-- DEMO: replace this block with an embedded video or GIF of the pane in action. -->
-**Demo video coming soon.**
+https://github.com/user-attachments/assets/31f07128-c9a3-4c0d-b8f8-553f68715683
 
 ## What it is
 
